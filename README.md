@@ -4,9 +4,9 @@
 
 This project develops an unsupervised machine learning pipeline to segment credit card customers based on their transactional activity, spending behaviour, payment patterns, and credit utilization.
 
-Using the **CC GENERAL** dataset, the project engineers domain-specific financial features and applies Principal Component Analysis (PCA) and K-Means clustering to identify distinct customer behavioural segments.
+Using the **CC GENERAL** dataset, the project engineers domain-specific financial features and applies **Principal Component Analysis (PCA)** and **K-Means clustering** to identify distinct customer behavioural segments.
 
-The project combines:
+### Pipeline
 
 **Financial Feature Engineering → Standardization → PCA → V-Score → K-Means Clustering → Customer Segmentation**
 
@@ -15,11 +15,11 @@ The project combines:
 ## Objectives
 
 - Analyze credit card customer behaviour using transactional data
-- Engineer financial ratios that capture spending, repayment, and credit utilization
+- Engineer financial ratios capturing spending, repayment, and credit utilization
 - Reduce correlated behavioural variables using PCA
 - Construct a composite behavioural V-Score
 - Identify distinct customer segments using K-Means clustering
-- Determine an appropriate number of clusters using the Elbow Method
+- Determine the optimal number of clusters using the Elbow Method
 - Profile and interpret the resulting customer segments
 - Explore potential applications of customer segmentation in financial services
 
@@ -27,9 +27,9 @@ The project combines:
 
 ## Dataset
 
-The **CC GENERAL** dataset contains information on approximately 9,000 credit card customers and their purchasing, payment, cash advance, and credit utilization behaviour.
+The **CC GENERAL** dataset contains approximately 9,000 credit card customers and information regarding purchasing, payment, cash advance, and credit utilization behaviour.
 
-Key variables include:
+### Key Variables
 
 - `BALANCE`
 - `BALANCE_FREQUENCY`
@@ -49,15 +49,15 @@ Key variables include:
 - `PRC_FULL_PAYMENT`
 - `TENURE`
 
-The dataset does not contain a predefined customer-segment label, making it suitable for unsupervised learning.
+The dataset does not contain predefined customer-segment labels, making it suitable for unsupervised learning.
 
 ---
 
-# Methodology
+## Methodology
 
-## 1. Data Preparation
+### 1. Data Preparation
 
-The dataset was inspected for:
+The dataset was examined and prepared for analysis by investigating:
 
 - Missing values
 - Duplicate observations
@@ -65,15 +65,223 @@ The dataset was inspected for:
 - Outliers
 - Highly skewed financial variables
 
-The dataset was prepared for downstream dimensionality reduction and clustering.
+---
+
+### 2. Financial Feature Engineering
+
+Domain-specific financial features were engineered to capture relationships between spending, repayment, balances, and available credit.
+
+#### Payment-to-Balance Ratio
+
+`PAYMENT_TO_BALANCE = PAYMENTS / BALANCE`
+
+Measures payment activity relative to the customer's outstanding balance.
+
+#### Purchase-to-Limit Ratio
+
+`PURCHASE_TO_LIMIT = PURCHASES / CREDIT_LIMIT`
+
+Measures purchase activity relative to the customer's credit limit and provides an indication of credit utilization.
+
+#### Payment-to-Purchase Ratio
+
+`PAYMENT_TO_PURCHASE = PAYMENTS / PURCHASES`
+
+Measures payment activity relative to purchase activity.
+
+#### Available Credit
+
+`AVAILABLE_CREDIT = CREDIT_LIMIT - BALANCE`
+
+Represents the customer's unused credit capacity.
+
+#### Balance-to-Purchase Ratio
+
+`BALANCE_TO_PURCHASE = BALANCE / PURCHASES`
+
+Measures the relationship between outstanding balance and purchase activity.
+
+These engineered features were designed to capture behavioural relationships that may not be apparent from the original variables alone.
 
 ---
 
-## 2. Financial Feature Engineering
+### 3. Feature Standardization
 
-Domain-specific financial ratios were created to capture relationships between customer spending, repayment, balances, and available credit.
+The engineered financial features were standardized before applying PCA and K-Means.
 
-### Payment-to-Balance Ratio
+Standardization ensures that variables with different numerical scales do not disproportionately influence the clustering algorithm.
 
-```text
-PAYMENT_TO_BALANCE = PAYMENTS / BALANCE
+---
+
+### 4. Principal Component Analysis
+
+**Principal Component Analysis (PCA)** was applied to the standardized behavioural features.
+
+PCA was used to:
+
+- Reduce dimensionality
+- Address correlations between engineered variables
+- Identify dominant behavioural patterns
+- Create a lower-dimensional representation of customer behaviour
+
+The first principal component captured the dominant direction of variation across the engineered financial features.
+
+This component was used to construct the **V-Score**.
+
+---
+
+### 5. V-Score
+
+The **V-Score** is a composite behavioural score derived from the first principal component.
+
+It summarizes the dominant dimension of variation across the engineered financial features into a single score.
+
+This allows customers to be compared along a common behavioural dimension while reducing redundancy among correlated variables.
+
+The V-Score was also used to assist with the interpretation and profiling of customer clusters.
+
+---
+
+### 6. K-Means Clustering
+
+**K-Means clustering** was used to identify groups of customers with similar financial behaviour.
+
+The algorithm assigns customers to clusters by minimizing within-cluster variation.
+
+Because the dataset does not provide predefined customer-segment labels, the clusters were discovered from the underlying behavioural patterns in the data.
+
+---
+
+### 7. Selecting the Number of Clusters
+
+The **Elbow Method** was used to evaluate different values of K.
+
+Cluster inertia was examined as the number of clusters increased.
+
+The selected number of clusters represents a balance between:
+
+- Within-cluster compactness
+- Model simplicity
+- Interpretability
+
+---
+
+### 8. Cluster Profiling
+
+After clustering, each segment was analyzed using behavioural statistics including:
+
+- Median V-Score
+- Balance
+- Purchase activity
+- Payment activity
+- Credit limit
+- Credit utilization
+- Cash advance activity
+
+These statistics were used to translate the numerical clusters into interpretable customer behavioural profiles.
+
+---
+
+## Results
+
+The K-Means analysis identified distinct groups of credit card customers exhibiting different patterns of:
+
+- Spending behaviour
+- Repayment activity
+- Credit utilization
+- Outstanding balances
+- Cash advance usage
+
+The PCA-derived V-Score provided a simplified behavioural dimension that assisted in comparing and interpreting the customer segments.
+
+The resulting clusters demonstrate how unsupervised machine learning can uncover meaningful behavioural patterns without requiring predefined customer labels.
+
+---
+
+## Potential Applications
+
+The resulting customer segments could potentially support financial-service applications such as:
+
+### Customer Relationship Management
+
+Identifying groups of customers with similar spending and payment behaviours.
+
+### Targeted Marketing
+
+Developing targeted offers based on customer behavioural profiles.
+
+### Customer Retention
+
+Identifying behavioural segments that may require different retention strategies.
+
+### Credit Risk Analysis
+
+Using behavioural segments as an additional input for downstream risk analysis.
+
+### Product Personalization
+
+Developing financial products or services targeted toward specific customer profiles.
+
+> **Note:** The clusters identified in this project should not be interpreted as formal credit-risk classifications. Additional modelling, validation, and domain expertise would be required before using customer segments for real-world credit decisions.
+
+---
+
+## Technologies Used
+
+- Python
+- Pandas
+- NumPy
+- Matplotlib
+- Scikit-learn
+- K-Means Clustering
+- Principal Component Analysis (PCA)
+
+---
+
+## Project Workflow
+
+CC GENERAL Dataset  
+↓  
+Data Cleaning & Preparation  
+↓  
+Financial Feature Engineering  
+↓  
+Feature Standardization  
+↓  
+Principal Component Analysis  
+↓  
+V-Score Construction  
+↓  
+Elbow Method  
+↓  
+K-Means Clustering  
+↓  
+Cluster Profiling  
+↓  
+Customer Behavioral Segmentation
+
+---
+
+## Key Takeaways
+
+This project demonstrates an end-to-end unsupervised machine learning workflow applied to credit card customer data.
+
+The analysis combines:
+
+- Domain-specific financial feature engineering
+- Dimensionality reduction
+- Composite behavioural scoring
+- Unsupervised clustering
+- Cluster evaluation
+- Business interpretation
+
+The project demonstrates how transactional and credit-card account data can be transformed into interpretable behavioural segments using statistical and machine learning techniques.
+
+---
+
+
+## Disclaimer
+
+This project is intended for educational and portfolio purposes.
+
+The customer segments and V-Score should not be interpreted as validated credit-risk classifications or used for real-world lending decisions without additional statistical validation, regulatory review, and domain expertise.

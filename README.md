@@ -1,288 +1,145 @@
-# Credit Card Customer Segmentation & Behavioral Scoring
+# Credit Card Customer Segmentation and Risk Scoring
 
-## Overview
+An unsupervised learning project that segments credit card customers by behavior, profiles each segment, and builds a transparent customer-level risk index. The goal is to turn clusters into business decisions (targeting, risk monitoring, retention) rather than stopping at cluster labels.
 
-This project develops an unsupervised machine learning pipeline to segment credit card customers based on their transactional activity, spending behaviour, payment patterns, and credit utilization.
+## Business Question
 
-Using the **CC GENERAL** dataset, the project engineers domain-specific financial features and applies **Principal Component Analysis (PCA)** and **K-Means clustering** to identify distinct customer behavioural segments.
-
-### Pipeline
-
-**Financial Feature Engineering → Standardization → PCA → V-Score → K-Means Clustering → Customer Segmentation**
-
----
-
-## Objectives
-
-- Analyze credit card customer behaviour using transactional data
-- Engineer financial ratios capturing spending, repayment, and credit utilization
-- Reduce correlated behavioural variables using PCA
-- Construct a composite behavioural V-Score
-- Identify distinct customer segments using K-Means clustering
-- Determine the optimal number of clusters using the Elbow Method
-- Profile and interpret the resulting customer segments
-- Explore potential applications of customer segmentation in financial services
-
----
+Which behavioral groups exist in a credit card portfolio, how risky is each one, and what action fits each group?
 
 ## Dataset
 
-The **CC GENERAL** dataset contains approximately 9,000 credit card customers and information regarding purchasing, payment, cash advance, and credit utilization behaviour.
+- **Source:** Credit card customer dataset (`CC GENERAL.csv`, commonly distributed on Kaggle)
+- **Size:** about 9,000 customers; 8,949 after cleaning
+- **Period:** a 6-month behavioral snapshot, anonymized
+- **Contents:** balance, purchases, cash advances, credit limit, payments, minimum payments, purchase and payment frequencies, and percentage of full payments
+- **Limitation:** there are no default or churn labels, so "risk" in this project is inferred from behavior and is not validated against real outcomes
 
-### Key Variables
+## Approach
 
-- `BALANCE`
-- `BALANCE_FREQUENCY`
-- `PURCHASES`
-- `ONEOFF_PURCHASES`
-- `INSTALLMENTS_PURCHASES`
-- `CASH_ADVANCE`
-- `PURCHASES_FREQUENCY`
-- `ONEOFF_PURCHASES_FREQUENCY`
-- `PURCHASES_INSTALLMENTS_FREQUENCY`
-- `CASH_ADVANCE_FREQUENCY`
-- `CASH_ADVANCE_TRX`
-- `PURCHASES_TRX`
-- `CREDIT_LIMIT`
-- `PAYMENTS`
-- `MINIMUM_PAYMENTS`
-- `PRC_FULL_PAYMENT`
-- `TENURE`
+### 1. Cleaning
+- Flag missing `MINIMUM_PAYMENTS` with an indicator column, then impute with the median (a missing value often means no payment was due)
+- Drop rows with a missing or zero `CREDIT_LIMIT`
 
-The dataset does not contain predefined customer-segment labels, making it suitable for unsupervised learning.
+### 2. Feature engineering (done before clustering)
+Ratio features that capture behavior independent of account size:
 
----
+| Feature | Definition |
+|---|---|
+| `CREDIT_UTILIZATION` | balance / credit limit |
+| `PAYMENT_TO_BALANCE` | payments / (balance + 1) |
+| `PURCHASE_TO_LIMIT` | purchases / credit limit |
+| `PAYMENT_TO_PURCHASE` | payments / (purchases + 1) |
+| `AVAILABLE_CREDIT` | credit limit - balance (floored at 0) |
+| `CASH_ADVANCE_SHARE` | cash advance / (cash advance + purchases + 1) |
+| `MIN_PAY_RATIO` | minimum payments / (payments + 1) |
 
-## Methodology
+Smoothed denominators (+1) avoid infinite or missing values without dropping customers. Ratios are capped at the 99th percentile to limit the effect of extreme outliers.
 
-### 1. Data Preparation
+### 3. Preprocessing
+- `log1p` transform on heavily right-skewed columns (skew > 1)
+- Standardization with `StandardScaler`
 
-The dataset was examined and prepared for analysis by investigating:
+### 4. Choosing the number of clusters
+K is chosen using several criteria rather than the elbow alone:
+- Inertia (elbow)
+- Silhouette score
+- Davies-Bouldin index
+- Calinski-Harabasz index
+- Bootstrap stability (adjusted Rand index across resampled runs)
 
-- Missing values
-- Duplicate observations
-- Invalid values
-- Outliers
-- Highly skewed financial variables
+### 5. Models compared
+- **KMeans** (final segmentation, K = 4)
+- **Gaussian Mixture Model** (soft assignments, model selection by BIC)
+- **HDBSCAN** (density-based, run on a 10-component PCA projection to find atypical accounts)
 
----
+### 6. Risk index
+A customer-level score built from five signals, each oriented so that higher means riskier:
 
-### 2. Financial Feature Engineering
+| Signal | Source |
+|---|---|
+| Utilization | `CREDIT_UTILIZATION` |
+| Low repayment | inverse of `log1p(PAYMENT_TO_BALANCE)` |
+| Cash advance reliance | `CASH_ADVANCE_SHARE` |
+| Minimum payment burden | `log1p(MIN_PAY_RATIO)` |
+| No full payment | inverse of `PRC_FULL_PAYMENT` |
 
-Domain-specific financial features were engineered to capture relationships between spending, repayment, balances, and available credit.
+Each signal is z-scored and combined with explicit weights (0.30 / 0.25 / 0.15 / 0.15 / 0.15). The weights are assumptions, so their effect is tested with a sensitivity analysis: 500 random weight vectors are drawn from a Dirichlet distribution and the cluster ranking is compared to the baseline using Spearman correlation.
 
-#### Payment-to-Balance Ratio
-
-`PAYMENT_TO_BALANCE = PAYMENTS / BALANCE`
-
-Measures payment activity relative to the customer's outstanding balance.
-
-#### Purchase-to-Limit Ratio
-
-`PURCHASE_TO_LIMIT = PURCHASES / CREDIT_LIMIT`
-
-Measures purchase activity relative to the customer's credit limit and provides an indication of credit utilization.
-
-#### Payment-to-Purchase Ratio
-
-`PAYMENT_TO_PURCHASE = PAYMENTS / PURCHASES`
-
-Measures payment activity relative to purchase activity.
-
-#### Available Credit
-
-`AVAILABLE_CREDIT = CREDIT_LIMIT - BALANCE`
-
-Represents the customer's unused credit capacity.
-
-#### Balance-to-Purchase Ratio
-
-`BALANCE_TO_PURCHASE = BALANCE / PURCHASES`
-
-Measures the relationship between outstanding balance and purchase activity.
-
-These engineered features were designed to capture behavioural relationships that may not be apparent from the original variables alone.
-
----
-
-### 3. Feature Standardization
-
-The engineered financial features were standardized before applying PCA and K-Means.
-
-Standardization ensures that variables with different numerical scales do not disproportionately influence the clustering algorithm.
-
----
-
-### 4. Principal Component Analysis
-
-**Principal Component Analysis (PCA)** was applied to the standardized behavioural features.
-
-PCA was used to:
-
-- Reduce dimensionality
-- Address correlations between engineered variables
-- Identify dominant behavioural patterns
-- Create a lower-dimensional representation of customer behaviour
-
-The first principal component captured the dominant direction of variation across the engineered financial features.
-
-This component was used to construct the **V-Score**.
-
----
-
-### 5. V-Score
-
-The **V-Score** is a composite behavioural score derived from the first principal component.
-
-It summarizes the dominant dimension of variation across the engineered financial features into a single score.
-
-This allows customers to be compared along a common behavioural dimension while reducing redundancy among correlated variables.
-
-The V-Score was also used to assist with the interpretation and profiling of customer clusters.
-
----
-
-### 6. K-Means Clustering
-
-**K-Means clustering** was used to identify groups of customers with similar financial behaviour.
-
-The algorithm assigns customers to clusters by minimizing within-cluster variation.
-
-Because the dataset does not provide predefined customer-segment labels, the clusters were discovered from the underlying behavioural patterns in the data.
-
----
-
-### 7. Selecting the Number of Clusters
-
-The **Elbow Method** was used to evaluate different values of K.
-
-Cluster inertia was examined as the number of clusters increased.
-
-The selected number of clusters represents a balance between:
-
-- Within-cluster compactness
-- Model simplicity
-- Interpretability
-
----
-
-### 8. Cluster Profiling
-
-After clustering, each segment was analyzed using behavioural statistics including:
-
-- Median V-Score
-- Balance
-- Purchase activity
-- Payment activity
-- Credit limit
-- Credit utilization
-- Cash advance activity
-
-These statistics were used to translate the numerical clusters into interpretable customer behavioural profiles.
-
----
+### 7. Explaining the segments
+An XGBoost classifier is trained to predict segment membership from the features, and SHAP values show which features define each segment. This explains the clustering and is not a default-prediction model.
 
 ## Results
 
-The K-Means analysis identified distinct groups of credit card customers exhibiting different patterns of:
+### Segments (KMeans, K = 4, cluster medians)
 
-- Spending behaviour
-- Repayment activity
-- Credit utilization
-- Outstanding balances
-- Cash advance usage
+| Cluster | Size | Persona | Key behavior | Risk |
+|---|---|---|---|---|
+| 0 | 34.5% | **Active revolvers** | Purchase frequency 0.83, ~54% utilization, repays ~63% of balance, never pays in full | Medium |
+| 1 | 29.1% | **Cash-advance dependents** | No purchases, 100% cash advance share, highest utilization (~62%), lowest repayment (~39%) | High |
+| 2 | 33.6% | **Transactors** | ~2% utilization, regular spending, highest full-payment rate (~27%) | Low |
+| 3 | 2.8% | **Dormant** | Purchase frequency ~0.12, $0 payments, small balance | Low, churn risk |
 
-The PCA-derived V-Score provided a simplified behavioural dimension that assisted in comparing and interpreting the customer segments.
+Median credit limits are similar across segments ($3,000 to $3,700), so behavior rather than credit-line size separates customers.
 
-The resulting clusters demonstrate how unsupervised machine learning can uncover meaningful behavioural patterns without requiring predefined customer labels.
+### Recommended actions
+- **Active revolvers:** balance-transfer or installment offers; monitor for drift toward cash-advance use
+- **Cash-advance dependents:** early-warning outreach, hardship options, tighter limit management
+- **Transactors:** rewards and limit increases to grow spend at low risk
+- **Dormant:** reactivation campaign; review for closure if inactive
 
+### Density-based check (HDBSCAN)
 
----
+| Label | Customers | Share |
+|---|---|---|
+| Noise (-1) | 22 | 0.2% |
+| 0 | 237 | 2.6% |
+| 1 | 8,628 | 96.4% |
+| 2 | 62 | 0.7% |
 
-## Potential Applications
+HDBSCAN places 96% of customers in a single cluster, which indicates that behavior varies along a continuum rather than forming well-separated groups. The KMeans segments should therefore be read as a practical partition for targeting. HDBSCAN is most useful for flagging a small group of roughly 300 atypical accounts for separate review.
 
-The resulting customer segments could potentially support financial-service applications such as:
+### Risk index results (initial version)
 
-### Customer Relationship Management
+| Cluster | Persona | Mean risk score |
+|---|---|---|
+| 3 | Dormant | 0.882 |
+| 1 | Cash-advance dependents | 0.547 |
+| 0 | Active revolvers | 0.280 |
+| 2 | Transactors | -0.834 |
 
-Identifying groups of customers with similar spending and payment behaviours.
+Transactors are clearly the safest segment. The Dormant segment ranked riskiest, which is an artifact of the score: customers with $0 in payments are penalized by three repayment-based signals even though they owe almost nothing. The cluster score distributions for Dormant and Cash-advance dependents also overlap substantially, so the ordering between them is not clean.
 
-### Targeted Marketing
+**Fix:** the repayment-based signals (low repayment, minimum payment burden, no full payment) are scaled by an exposure factor based on utilization, so inactivity is no longer treated as risky. The adjusted score and its sensitivity analysis are the version to report.
 
-Developing targeted offers based on customer behavioural profiles.
+## Limitations
 
-### Customer Retention
+- Risk is inferred from behavior; there are no default or churn labels to validate against
+- The data is a 6-month, anonymized snapshot of about 9,000 customers, so segments may shift with seasonality
+- Risk index weights are assumptions, not learned from data
+- Cluster boundaries are not sharply defined (see the HDBSCAN result), so segment membership is soft for many customers
 
-Identifying behavioural segments that may require different retention strategies.
+## Repository Structure
 
-### Credit Risk Analysis
+```
+.
+├── README.md
+├── customer_segmentation.ipynb   # full analysis notebook
+└── data/
+    └── CC GENERAL.csv            # not included; download separately
+```
 
-Using behavioural segments as an additional input for downstream risk analysis.
+## How to Run
 
-### Product Personalization
+1. Open `customer_segmentation.ipynb` in Google Colab (or Jupyter).
+2. Place `CC GENERAL.csv` where the loading cell expects it, or update the path in the first cell.
+3. Run the cells in order.
 
-Developing financial products or services targeted toward specific customer profiles.
+**Libraries:** pandas, numpy, matplotlib, seaborn, scikit-learn (1.3 or newer for HDBSCAN), scipy, xgboost, shap
 
-> **Note:** The clusters identified in this project should not be interpreted as formal credit-risk classifications. Additional modelling, validation, and domain expertise would be required before using customer segments for real-world credit decisions.
+## Possible Extensions
 
----
-
-## Technologies Used
-
-- Python
-- Pandas
-- NumPy
-- Matplotlib
-- Scikit-learn
-- K-Means Clustering
-- Principal Component Analysis (PCA)
-
----
-
-## Project Workflow
-
-CC GENERAL Dataset  
-↓  
-Data Cleaning & Preparation  
-↓  
-Financial Feature Engineering  
-↓  
-Feature Standardization  
-↓  
-Principal Component Analysis  
-↓  
-V-Score Construction  
-↓  
-Elbow Method  
-↓  
-K-Means Clustering  
-↓  
-Cluster Profiling  
-↓  
-Customer Behavioral Segmentation
-
----
-
-## Key Takeaways
-
-This project demonstrates an end-to-end unsupervised machine learning workflow applied to credit card customer data.
-
-The analysis combines:
-
-- Domain-specific financial feature engineering
-- Dimensionality reduction
-- Composite behavioural scoring
-- Unsupervised clustering
-- Cluster evaluation
-- Business interpretation
-
-The project demonstrates how transactional and credit-card account data can be transformed into interpretable behavioural segments using statistical and machine learning techniques.
-
----
-
-
-## Disclaimer
-
-This project is intended for educational and portfolio purposes.
-
-The customer segments and V-Score should not be interpreted as validated credit-risk classifications or used for real-world lending decisions without additional statistical validation, regulatory review, and domain expertise.
+- Validate the risk index against real delinquency or churn labels if available
+- Reimplement the feature pipeline in SQL or PySpark to show scalability
+- Simulate an A/B test of a segment-targeted offer (uplift, power, and sample size)
+- Package the pipeline with a scoring function and a small Streamlit or FastAPI demo
+- Check segments for fairness against sensitive attributes before any real deployment
